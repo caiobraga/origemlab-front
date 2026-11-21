@@ -15,9 +15,10 @@ import Header from "@/components/Header";
 import { Spinner } from "@/components/ui/spinner";
 import AcademicFormationForm from "@/components/AcademicFormationForm";
 import CnpqAreasAtuacaoForm from "@/components/CnpqAreasAtuacaoForm";
+import PerfilElegibilidadeForm from "@/components/PerfilElegibilidadeForm";
 import { cnpqAreasToLabels, formatCnpqAreaAtuacao, type CnpqAreaAtuacao } from "@/lib/cnpqAreasConhecimento";
 
-type StepCompletarPerfil = "telefone" | "curriculo" | "areasCnpq" | "area" | "concluido";
+type StepCompletarPerfil = "telefone" | "curriculo" | "areasCnpq" | "elegibilidade" | "concluido";
 type StepConhecerEditais = "userType" | "area" | "result";
 
 interface OnboardingData {
@@ -187,7 +188,7 @@ export default function Onboarding() {
       setEditingAreasCnpq(false);
       toast.success("Áreas de atuação salvas.");
       await refetchProfile();
-      setStepCompletar("area");
+      setStepCompletar("elegibilidade");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Erro ao salvar áreas. Tente novamente.";
       toast.error(msg);
@@ -247,8 +248,8 @@ export default function Onboarding() {
   if (isOnboarding1) {
     const steps: StepCompletarPerfil[] =
       onboardingVariant === "pesquisador"
-        ? ["telefone", "curriculo", "areasCnpq", "area", "concluido"]
-        : ["telefone", "curriculo", "area", "concluido"];
+        ? ["telefone", "curriculo", "areasCnpq", "elegibilidade", "concluido"]
+        : ["telefone", "curriculo", "areasCnpq", "elegibilidade", "concluido"];
     const idx = Math.max(0, steps.indexOf(stepCompletar));
     const progress = ((idx + 1) / steps.length) * 100;
 
@@ -259,7 +260,7 @@ export default function Onboarding() {
           <div className="w-full max-w-2xl">
             <div className="mb-8">
               <h1 className="text-2xl font-bold text-gray-900 mb-1">Complete seu perfil</h1>
-              <p className="text-gray-600">Informações opcionais para recomendações melhores.</p>
+              <p className="text-gray-600">Usamos estes dados para indicar só editais em que você pode concorrer.</p>
               <div className="mt-4 h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${progress}%` }} />
               </div>
@@ -303,7 +304,7 @@ export default function Onboarding() {
                     maxLength={18}
                     className="font-mono"
                   />
-                  <Button className="w-full mt-3" onClick={() => setStepCompletar("area")}>
+                  <Button className="w-full mt-3" onClick={() => setStepCompletar("areasCnpq")}>
                     Continuar <ArrowRight className="w-5 h-5 ml-2" />
                   </Button>
                 </>
@@ -349,7 +350,7 @@ export default function Onboarding() {
                 </>
               )}
 
-              {stepCompletar === "areasCnpq" && onboardingVariant === "pesquisador" && (
+              {stepCompletar === "areasCnpq" && (
                 <>
                   {hasAreasCnpq ? (
                     <div className="space-y-4">
@@ -386,7 +387,7 @@ export default function Onboarding() {
                           ))}
                         </ul>
                       )}
-                      <Button className="w-full" onClick={() => setStepCompletar("area")}>
+                      <Button className="w-full" onClick={() => setStepCompletar("elegibilidade")}>
                         Continuar <ArrowRight className="w-5 h-5 ml-2" />
                       </Button>
                     </div>
@@ -401,31 +402,20 @@ export default function Onboarding() {
                 </>
               )}
 
-              {stepCompletar === "area" && (
+              {stepCompletar === "elegibilidade" && (
                 <>
-                  <p className="text-gray-600">Sua principal área de atuação (opcional).</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    {[
-                      { id: "tech", label: "Tecnologia" },
-                      { id: "health", label: "Saúde" },
-                      { id: "agro", label: "Agronegócio" },
-                      { id: "energy", label: "Energia" },
-                      { id: "bio", label: "Biotecnologia" },
-                      { id: "other", label: "Outra" },
-                    ].map((a) => (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => setData((d) => ({ ...d, area: a.id }))}
-                        className={`p-4 border rounded-sm text-left font-medium transition-colors ${data.area === a.id ? "border-primary bg-secondary text-primary" : "border-gray-200 hover:border-primary"}`}
-                      >
-                        {a.label}
-                      </button>
-                    ))}
-                  </div>
-                  <Button className="w-full" onClick={() => setStepCompletar("concluido")}>
-                    Continuar <ArrowRight className="w-5 h-5 ml-2" />
-                  </Button>
+                  <p className="text-gray-600">
+                    Onde e por qual instituição você submete projetos. É o que os editais usam para definir quem pode
+                    participar.
+                  </p>
+                  <PerfilElegibilidadeForm
+                    profile={profile}
+                    submitLabel="Salvar e continuar"
+                    onSaved={() => {
+                      void refetchProfile();
+                      setStepCompletar("concluido");
+                    }}
+                  />
                 </>
               )}
 

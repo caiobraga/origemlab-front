@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import EditalChat from "@/components/EditalChat";
+import LeituraDinamica from "@/components/LeituraDinamica";
 import { supabase } from "@/lib/supabase";
 import { DatabaseEdital, fetchEditalById } from "@/lib/editaisApi";
 import UpgradePlanBanner from "@/components/UpgradePlanBanner";
@@ -735,7 +736,27 @@ export default function EditalDetails() {
             )}
 
             {/* Informações Detalhadas - Organizadas em Accordion */}
-            <Accordion type="multiple" defaultValue={["essenciais", "descricao", "elegibilidade"]} className="space-y-4">
+            <Accordion type="multiple" defaultValue={["leitura", "essenciais"]} className="space-y-4">
+              {/* Leitura dinâmica (IA sobre o texto integral) */}
+              {editalId && (
+                <AccordionItem value="leitura" className="bg-white rounded-md shadow-sm border border-border">
+                  <AccordionTrigger className="px-4 md:px-6 py-4 hover:no-underline">
+                    <div className="flex items-center gap-3 text-left">
+                      <Sparkles className="w-5 h-5 text-primary shrink-0" />
+                      <div>
+                        <h2 className="text-lg md:text-xl font-bold text-gray-900">Principais pontos do edital</h2>
+                        <p className="text-xs md:text-sm font-normal text-gray-600">
+                          Cronograma, valores, público-alvo, uso dos recursos e pontuação, com fonte e página
+                        </p>
+                      </div>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="px-4 md:px-6 pb-6">
+                    <LeituraDinamica editalId={editalId} titulo={edital?.titulo || "Edital"} />
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+
               {/* Informações Essenciais */}
               <AccordionItem value="essenciais" className="bg-white rounded-md shadow-sm border border-border">
                 <AccordionTrigger className="px-4 md:px-6 py-4 hover:no-underline">

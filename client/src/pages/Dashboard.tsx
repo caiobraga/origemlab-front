@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserProfile } from "@/hooks/useUserProfile";
+import { camposFaltando } from "@/lib/perfilElegibilidade";
 import { useActiveEmpresa } from "@/contexts/ActiveEmpresaProvider";
 import { UserProfile } from "@/lib/userProfile";
 import Header from "@/components/Header";
@@ -195,6 +196,8 @@ export default function Dashboard() {
     () => projetoMatches.map((m) => m.edital).filter(Boolean),
     [projetoMatches],
   );
+  // Indicações por perfil exigem o perfil de elegibilidade completo (UF, vínculo, titulação, áreas, palavras-chave).
+  const perfilFaltando = profileReady ? camposFaltando(profile) : [];
   const indicacoesQuery = useEditaisIndicacoes(user?.id, {
     limit: 12,
     autoRefresh: proFeaturesFromProfile,
@@ -202,16 +205,18 @@ export default function Dashboard() {
     enabled:
       profileReady &&
       proFeaturesFromProfile &&
+      perfilFaltando.length === 0 &&
       (!isConsultor || !!activeEmpresaId),
     empresaId: isConsultor ? activeEmpresaId : null,
   });
   const indicacoesMap = (() => {
-    const m = new Map<string, { score: number; motivos: string[] }>();
+    const m = new Map<string, { score: number; motivos: string[]; alertas?: string[] }>();
     for (const item of indicacoesQuery.data ?? []) {
       if (item?.edital?.id) {
         m.set(item.edital.id, {
           score: Number(item.score) || 0,
           motivos: Array.isArray(item.motivos) ? item.motivos.filter(Boolean).map(String) : [],
+          alertas: Array.isArray(item.alertas) ? item.alertas.filter(Boolean).map(String) : [],
         });
       }
     }
@@ -608,6 +613,21 @@ export default function Dashboard() {
           </div>
         ) : (
           <>
+            {proFeaturesFromProfile && perfilFaltando.length > 0 && (
+              <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <div className="font-medium">Complete seu perfil para receber indicações de editais.</div>
+                <p className="mt-1">
+                  Usamos estes dados para mostrar só editais em que você pode concorrer (estado, tipo de instituição,
+                  vínculo, titulação e temas). Falta: {perfilFaltando.join(", ")}.
+                </p>
+                <Link href="/perfil#perfil-editais">
+                  <Button type="button" variant="outline" className="mt-3">
+                    Completar perfil
+                  </Button>
+                </Link>
+              </div>
+            )}
+
             {indicacoesErrorMessage && !consultorSemEmpresa && (
               <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 <div className="font-medium">Indicações indisponíveis no momento.</div>
@@ -993,6 +1013,7 @@ export default function Dashboard() {
                   if (prazoConhecido && /prazo n[aã]o identificado/i.test(m)) return false;
                   return true;
                 });
+                const alertasVisiveis: string[] = (indicacao as { alertas?: string[] } | undefined)?.alertas ?? [];
                 const typeLabel = isResearcher && isCompany
                   ? "Pesquisadores e empresas"
                   : isResearcher
@@ -1046,6 +1067,11 @@ export default function Dashboard() {
                         {motivosVisiveis.slice(0, 2).map((m, idx) => (
                           <Badge key={idx} variant="outline" className="bg-white text-xs text-primary">
                             {m}
+                          </Badge>
+                        ))}
+                        {alertasVisiveis.slice(0, 1).map((a) => (
+                          <Badge key={a} variant="outline" className="border-amber-300 bg-amber-50 text-xs text-amber-900" title={a}>
+                            ⚠ {a}
                           </Badge>
                         ))}
                       </div>

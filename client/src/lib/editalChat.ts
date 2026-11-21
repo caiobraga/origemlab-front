@@ -2,12 +2,24 @@ import { apiFetch } from "./backendApi";
 import { supabase } from "./supabase";
 import { USER_MESSAGES } from "./userMessages";
 
+export type ChatFonte = { id: number; nome: string; paginas: number | null };
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  /** Fontes citadas como [n, p. X] na resposta. */
+  fontes?: ChatFonte[];
+  /** Mensagem de erro (não vai para o histórico enviado à IA). */
+  erro?: boolean;
 }
+
+export type ChatReply = { content: string; fontes?: ChatFonte[] };
+
+/** Prompt de "leitura dinâmica" usado pela equipe no NotebookLM. */
+export const PROMPT_LEITURA_DINAMICA =
+  "Favor indicar os principais pontos do edital: cronograma, valor por projeto, áreas de interesse, público alvo, possibilidades de uso dos recursos (custeio, capital, uso de fundação de apoio), pontuação exigida para seleção, e demais pontos que julgar necessário para uma leitura dinâmica do edital";
 
 const CHAT_ENDPOINT =
   import.meta.env.VITE_CHAT_ENDPOINT ||
@@ -73,24 +85,24 @@ async function sendViaBackend(
   message: string,
   editalId: string,
   chatHistory: ChatMessage[],
-): Promise<string> {
+): Promise<ChatReply> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   try {
-    const out = await apiFetch<{ reply: string }>("/api/edital-chat", {
+    const out = await apiFetch<{ reply: string; fontes?: ChatFonte[] }>("/api/edital-chat", {
       method: "POST",
       signal: controller.signal,
       body: JSON.stringify({
         edital_id: editalId,
         message,
-        chatHistory: chatHistory.slice(-MAX_HISTORY).map((msg) => ({
-          role: msg.role,
-          content: msg.content,
-        })),
+        chatHistory: chatHistory
+          .filter((msg) => !msg.erro)
+          .slice(-MAX_HISTORY)
+          .map((msg) => ({ role: msg.role, content: msg.content })),
       }),
     });
     const reply = String(out?.reply || "").trim();
-    return reply || "Não foi possível gerar uma resposta.";
+    return { content: reply || "Não foi possível gerar uma resposta.", fontes: out?.fontes };
   } catch (e) {
     const name = e instanceof Error ? e.name : "";
     if (name === "AbortError") {
@@ -261,12 +273,12 @@ export async function sendChatMessage(
   user: any,
   profile: any,
   chatHistory: ChatMessage[],
-): Promise<string> {
+): Promise<ChatReply> {
   try {
     if (useBackendChat()) {
       return await sendViaBackend(message, editalId, chatHistory);
     }
-    return await sendViaWebhook(message, editalId, user, profile, chatHistory);
+    return { content: await sendViaWebhook(message, editalId, user, profile, chatHistory) };
   } catch (error: any) {
     const errorMsg = error?.message || String(error);
     if (errorMsg.includes("CORS") || errorMsg.includes("Failed to fetch") || errorMsg.includes("NetworkError")) {

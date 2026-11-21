@@ -31,6 +31,11 @@ function mapProfileRow(
     onboardingCompleted: profile.onboarding_completed ?? undefined,
     phone: profile.phone ?? undefined,
     area: profile.area ?? undefined,
+    uf: profile.uf ?? undefined,
+    tipoProponente: profile.tipo_proponente ?? undefined,
+    vinculo: profile.vinculo ?? undefined,
+    instituicao: profile.instituicao ?? undefined,
+    palavrasChave: Array.isArray(profile.palavras_chave) ? profile.palavras_chave : undefined,
     dataCollectionConsent:
       typeof profile.data_collection_consent === "boolean"
         ? profile.data_collection_consent
@@ -159,6 +164,12 @@ export interface UserProfile {
   phone?: string;
   /** Área de atuação principal (ex: tech, health), coletada no onboarding. */
   area?: string;
+  /** Perfil de elegibilidade (obrigatório para indicações) — ver lib/perfilElegibilidade.ts. */
+  uf?: string;
+  tipoProponente?: string;
+  vinculo?: string;
+  instituicao?: string;
+  palavrasChave?: string[];
   /** Stripe + assinatura (colunas em `profiles`, preenchidas pelo webhook). */
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
@@ -212,6 +223,15 @@ export async function saveUserProfile(
     invalidateUserProfileCache();
   }
 }
+/** Salva só os campos de elegibilidade (uf, tipo_proponente, vinculo, instituicao, palavras_chave). */
+export async function savePerfilElegibilidade(patch: Record<string, unknown>): Promise<void> {
+  try {
+    await apiFetch("/api/profile", { method: "PATCH", body: JSON.stringify(patch) });
+  } finally {
+    invalidateUserProfileCache();
+  }
+}
+
 /**
  * Salva os dados do currículo (extraídos de PDF) no user_metadata e na tabela profiles.
  * Assim a página de perfil e getUserProfile passam a ler do banco e não dependem de sessão atualizada.

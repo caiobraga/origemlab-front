@@ -12,6 +12,8 @@ export type EditalIndicacaoRow = {
 export type EditalIndicacaoItem = {
   score: number;
   motivos: string[];
+  /** Pontos a confirmar no edital (ex.: "Voltado a mulheres — confirme"). */
+  alertas: string[];
   geradoEm: string;
   edital: DatabaseEdital;
 };
@@ -38,6 +40,7 @@ export async function fetchMyIndicacoes(
   const rows = (out.rows ?? []) as Array<{
     score: number;
     motivos: string[] | null;
+    alertas?: string[] | null;
     gerado_em: string;
     edital: DatabaseEdital | null;
   }>;
@@ -47,6 +50,7 @@ export async function fetchMyIndicacoes(
     .map((r) => ({
       score: r.score,
       motivos: r.motivos ?? [],
+      alertas: r.alertas ?? [],
       geradoEm: r.gerado_em,
       edital: r.edital as DatabaseEdital,
     }));

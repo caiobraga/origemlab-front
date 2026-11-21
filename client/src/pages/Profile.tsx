@@ -7,6 +7,8 @@ import { fetchCNPJData, fetchCPFData, LattesData, CNPJData, CPFData, formatCPF, 
 import Header from "@/components/Header";
 import AcademicFormationForm from "@/components/AcademicFormationForm";
 import CnpqAreasAtuacaoForm from "@/components/CnpqAreasAtuacaoForm";
+import PerfilElegibilidadeForm from "@/components/PerfilElegibilidadeForm";
+import { camposFaltando } from "@/lib/perfilElegibilidade";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
@@ -26,6 +28,7 @@ import {
   RefreshCw,
   CreditCard,
   Loader2,
+  Target,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createBillingPortalSession, createCheckoutSession, syncSubscriptionFromStripe } from "@/lib/stripeBilling";
@@ -57,6 +60,14 @@ export default function Profile() {
   const [, setLocation] = useLocation();
   const { user, loading: authLoading } = useAuth();
   const { profile, loading: profileLoading, refetch } = useUserProfile();
+
+  // Link "Completar perfil" do painel aponta para /perfil#perfil-editais.
+  const temPerfil = !!profile;
+  useEffect(() => {
+    if (!temPerfil || window.location.hash !== "#perfil-editais") return;
+    const t = setTimeout(() => document.getElementById("perfil-editais")?.scrollIntoView({ behavior: "smooth" }), 150);
+    return () => clearTimeout(t);
+  }, [temPerfil]);
   const [lattesData, setLattesData] = useState<LattesData | null>(null);
   const [cnpjData, setCnpjData] = useState<CNPJData | null>(null);
   const [cpfData, setCpfData] = useState<CPFData | null>(null);
@@ -235,6 +246,41 @@ export default function Profile() {
             </Link>
           </div>
         </div>
+
+        {/* Perfil para editais (obrigatório para indicações) */}
+        {profile && (
+          <Card id="perfil-editais" className="mb-6 scroll-mt-24">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Target className="w-5 h-5 text-primary" />
+                Perfil para editais
+              </CardTitle>
+              {(() => {
+                const faltando = camposFaltando(profile);
+                return faltando.length ? (
+                  <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p className="font-medium">Complete para receber indicações de editais compatíveis com você:</p>
+                    <ul className="mt-1 list-disc pl-5">
+                      {faltando.map((f) => (
+                        <li key={f}>{f}</li>
+                      ))}
+                    </ul>
+                    {faltando.some((f) => /Titulação|Ano de conclusão|Áreas/.test(f)) && (
+                      <p className="mt-1 text-xs">Formação e áreas do conhecimento ficam nos cartões abaixo.</p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600">
+                    <CheckCircle2 className="w-4 h-4 text-primary" /> Completo. As indicações usam estes dados para filtrar o público-alvo dos editais.
+                  </p>
+                );
+              })()}
+            </CardHeader>
+            <CardContent>
+              <PerfilElegibilidadeForm key={profile.uf ?? "novo"} profile={profile} onSaved={() => void refetch()} />
+            </CardContent>
+          </Card>
+        )}
 
         {/* Informações Básicas */}
         <Card className="mb-6">
@@ -761,8 +807,8 @@ export default function Profile() {
           </Card>
         )}
 
-        {/* Áreas CNPq (pesquisador) */}
-        {profile && profile.userType === "pesquisador" && (
+        {/* Áreas CNPq (obrigatório no perfil para editais) */}
+        {profile && (
           <Card className="mb-6">
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center justify-between gap-3">
