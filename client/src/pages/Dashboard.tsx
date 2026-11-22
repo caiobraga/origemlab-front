@@ -1116,7 +1116,7 @@ export default function Dashboard() {
                 );
 
                 return (
-                  <Link key={edital.id} href={`/edital/${edital.id}`} className={cardClassName}>
+                  <Link key={edital.id} href={filtroProjetoId ? `/edital/${edital.id}?projeto=${encodeURIComponent(filtroProjetoId)}` : `/edital/${edital.id}`} className={cardClassName}>
                     {cardInner}
                   </Link>
                 );

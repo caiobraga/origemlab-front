@@ -382,7 +382,7 @@ export default function ProjetoEditais() {
                           {score}
                         </Badge>
                       </div>
-                      <Link href={`/edital/${edital.id}`}>
+                      <Link href={`/edital/${edital.id}?projeto=${encodeURIComponent(id)}`}>
                         <h2 className="line-clamp-3 font-bold text-gray-950 hover:underline">
                           {edital.titulo}
                         </h2>
@@ -433,7 +433,7 @@ export default function ProjetoEditais() {
                           )}
                           Escrever proposta adaptada
                         </Button>
-                        <Link href={`/edital/${edital.id}`}>
+                        <Link href={`/edital/${edital.id}?projeto=${encodeURIComponent(id)}`}>
                           <Button type="button" size="sm" variant="outline">
                             Ver edital
                           </Button>

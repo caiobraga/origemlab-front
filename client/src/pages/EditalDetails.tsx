@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useParams } from "wouter";
+import { Link, useParams, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { 
   ArrowLeft, AlertCircle, Loader2,
@@ -25,7 +25,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { useActiveEmpresa } from "@/contexts/ActiveEmpresaProvider";
 import { useSubscriptionEntitlements } from "@/hooks/useSubscriptionEntitlements";
-import { gerarPropostaComIA } from "@/lib/propostasApi";
+import { gerarPropostaComIA, fetchPropostaByEdital, updateProposta } from "@/lib/propostasApi";
+import { fetchProjeto, gerarPropostaAdaptadaFromProjeto, type Projeto } from "@/lib/projetosApi";
 import { useLocation } from "wouter";
 import { usePageScrollRestoration } from "@/hooks/usePageScrollRestoration";
 import {
@@ -71,6 +72,10 @@ export default function EditalDetails() {
   const [loadingPdfs, setLoadingPdfs] = useState(true);
   const [linkCopiado, setLinkCopiado] = useState(false);
   const [gerandoProposta, setGerandoProposta] = useState(false);
+  // Projeto de onde o usuário veio (/edital/:id?projeto=<id>): a proposta é escrita a partir dele.
+  const searchString = useSearch();
+  const projetoOrigemId = new URLSearchParams(searchString).get("projeto")?.trim() || "";
+  const [projetoOrigem, setProjetoOrigem] = useState<Projeto | null>(null);
   const [pageEntitlements, setPageEntitlements] = useState<EntitlementsPayload | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { profile, refetch: refetchProfile } = useUserProfile();
@@ -85,6 +90,24 @@ export default function EditalDetails() {
     enabled: Boolean(editalId),
     ready: !loading && Boolean(edital),
   });
+
+  useEffect(() => {
+    if (!projetoOrigemId || !user) {
+      setProjetoOrigem(null);
+      return;
+    }
+    let cancelled = false;
+    fetchProjeto(projetoOrigemId)
+      .then((p) => {
+        if (!cancelled) setProjetoOrigem(p);
+      })
+      .catch(() => {
+        if (!cancelled) setProjetoOrigem(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projetoOrigemId, user]);
 
   // Redirecionar para login se não estiver autenticado
   useEffect(() => {
@@ -469,6 +492,63 @@ export default function EditalDetails() {
     void handleGerarProposta();
   };
 
+  /** Veio de um projeto: escreve a proposta adaptando as seções do projeto ao edital. */
+  const gerarPropostaDoProjeto = async (projeto: Projeto) => {
+    if (!user) return;
+    const toastId = "gerar-proposta";
+    setGerandoProposta(true);
+    try {
+      // Proposta já escrita para este edital: não sobrescreve, só vincula ao projeto e abre.
+      const existing = await fetchPropostaByEdital(user.id, editalId);
+      const d = (existing?.campos_formulario as any)?.detalhamento_projeto || {};
+      const preenchidos = [
+        d.resumo_publicavel,
+        d.caracterizacao_problema,
+        d.objetivo_geral,
+        d.detalhamento_projeto,
+        d.beneficios_resultados_esperados,
+      ].filter((t) => String(t || "").trim().length > 40).length;
+      if (existing && preenchidos >= 2) {
+        if (!existing.projeto_id) {
+          await updateProposta(existing.id, user.id, { projeto_id: projeto.id });
+        }
+        toast.message("Você já tem uma proposta para este edital — abrindo para revisar.", { id: toastId });
+        setLocation(`/propostas/${existing.id}`);
+        return;
+      }
+
+      toast.loading(`Escrevendo a proposta com base no projeto “${projeto.titulo}”…`, { id: toastId });
+      const { proposta, fieldsAdapted, fieldsFailed } = await gerarPropostaAdaptadaFromProjeto({
+        projetoId: projeto.id,
+        editalId,
+        force: true,
+        onProgress: (p) => {
+          if (p.total > 0 && p.current > 0) {
+            toast.loading(`${p.current} de ${p.total}: ${p.field}`, { id: toastId });
+          }
+        },
+      });
+      const n = fieldsAdapted?.length ?? 0;
+      const failed = fieldsFailed?.length ?? 0;
+      toast.success(
+        failed > 0
+          ? `Proposta pronta: ${n} seções adaptadas do projeto (${failed} mantiveram rascunho). Revise no editor.`
+          : `Proposta escrita a partir do projeto, com ${n} seções adaptadas ao edital.`,
+        { id: toastId },
+      );
+      setLocation(`/propostas/${proposta.id}`);
+    } catch (error) {
+      console.error("Erro ao gerar proposta do projeto:", error);
+      const msg = error instanceof Error ? error.message : "Erro ao criar proposta";
+      if (msg.includes("plano Pro") || msg.includes("subscription_required") || msg.includes("Assine")) {
+        setLocation("/planos");
+      }
+      toast.error(msg, { id: toastId });
+    } finally {
+      setGerandoProposta(false);
+    }
+  };
+
   // Função para gerar proposta com IA
   const handleGerarProposta = async () => {
     if (!user) {
@@ -486,9 +566,14 @@ export default function EditalDetails() {
       return;
     }
 
+    if (projetoOrigem) {
+      await gerarPropostaDoProjeto(projetoOrigem);
+      return;
+    }
+
     try {
       setGerandoProposta(true);
-      toast.loading("Criando proposta...", { id: "gerar-proposta" });
+      toast.loading("Criando proposta com base no seu perfil...", { id: "gerar-proposta" });
 
       const proposta = await gerarPropostaComIA(editalId, user.id, user, profile, {
         empresaId: isConsultor ? activeEmpresaId : null,
@@ -1134,6 +1219,27 @@ export default function EditalDetails() {
                     </>
                   )}
                 </Button>
+                {canGenerateProposta && (
+                  <p className="text-xs text-gray-600">
+                    {projetoOrigem ? (
+                      <>
+                        A IA vai escrever a partir do projeto{" "}
+                        <Link href={`/projetos/${projetoOrigem.id}`} className="font-medium text-primary underline underline-offset-2">
+                          {projetoOrigem.titulo}
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        A IA vai usar o seu{" "}
+                        <Link href="/perfil" className="font-medium text-primary underline underline-offset-2">
+                          perfil
+                        </Link>{" "}
+                        (instituição, titulação, áreas e currículo) como base.
+                      </>
+                    )}
+                  </p>
+                )}
                 <div className="space-y-2">
                   <Button 
                     variant="outline" 
