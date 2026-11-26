@@ -23,8 +23,7 @@ import {
 import { recordSignupAttribution } from "@/lib/attribution";
 import {
   getEmailConfirmRedirectUrl,
-  isLikelyExistingUnconfirmedSignup,
-  resendSignupConfirmationEmail,
+  isExistingConfirmedSignup,
 } from "@/lib/authEmailConfirmation";
 import { markPendingAuthFlow } from "@/lib/authCallbackUrl";
 import { stashPendingSignupProfile } from "@/lib/pendingSignupProfile";
@@ -143,19 +142,11 @@ export default function SignUp() {
         return;
       }
 
-      // Email já cadastrado: Supabase pode retornar user sem identities e sem enviar email.
-      if (isLikelyExistingUnconfirmedSignup(signUpData.user)) {
-        const { error: resendError } = await resendSignupConfirmationEmail(email);
-        if (resendError) {
-          toast.error(
-            "Este email já está cadastrado. Tente entrar ou reenviar a confirmação na tela de login.",
-          );
-        } else {
-          toast.success(
-            "Este email já tinha cadastro. Reenviamos o link de confirmação — confira a caixa de entrada e o spam.",
-          );
-        }
-        setLocation(`/login?precisaConfirmar=1&email=${encodeURIComponent(email)}`);
+      // Email já cadastrado e confirmado: o Supabase devolve um user sem identities e
+      // NÃO envia email (nem signup, nem resend). Cadastro repetido de conta ainda não
+      // confirmada já reenvia a confirmação sozinho e não cai aqui.
+      if (isExistingConfirmedSignup(signUpData.user)) {
+        setLocation(`/login?jaCadastrado=1&email=${encodeURIComponent(email)}`);
         return;
       }
 

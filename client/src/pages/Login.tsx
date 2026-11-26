@@ -33,6 +33,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showConfirmHelp, setShowConfirmHelp] = useState(false);
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
   const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -51,6 +52,7 @@ export default function Login() {
       const next = new URL(window.location.href);
       next.searchParams.delete("emailConfirmado");
       next.searchParams.delete("precisaConfirmar");
+      next.searchParams.delete("jaCadastrado");
       next.searchParams.delete("email");
       next.searchParams.delete("erro");
       next.searchParams.delete("aviso");
@@ -63,6 +65,13 @@ export default function Login() {
     const avisoMessage = aviso ? LOGIN_AVISO_MESSAGES[aviso] : undefined;
     if (urlParams.get("emailConfirmado") === "1" || avisoMessage) {
       toast.success(avisoMessage || LOGIN_AVISO_MESSAGES.email_confirmado);
+      const t = window.setTimeout(() => stripUiFlagsOnly(), 50);
+      return () => window.clearTimeout(t);
+    }
+    if (urlParams.get("jaCadastrado") === "1") {
+      const em = urlParams.get("email");
+      if (em) setEmail(em);
+      setAlreadyRegistered(true);
       const t = window.setTimeout(() => stripUiFlagsOnly(), 50);
       return () => window.clearTimeout(t);
     }
@@ -159,6 +168,23 @@ export default function Login() {
                 Digite suas credenciais para acessar sua conta
               </p>
             </div>
+
+            {alreadyRegistered && !needsEmailConfirmation && (
+              <Alert className="mb-6 border-sky-200 bg-sky-50 text-sky-950 [&>svg]:text-sky-800">
+                <Mail className="h-4 w-4" aria-hidden />
+                <AlertTitle>Este e-mail já tem uma conta</AlertTitle>
+                <AlertDescription className="text-sky-900/90 mt-1">
+                  <p>
+                    Não é preciso se cadastrar de novo nem confirmar o e-mail. Entre com sua senha
+                    ou, se não lembrar,{" "}
+                    <Link href="/esqueci-a-senha" className="font-medium underline">
+                      redefina a senha
+                    </Link>
+                    .
+                  </p>
+                </AlertDescription>
+              </Alert>
+            )}
 
             {(showConfirmHelp || needsEmailConfirmation) && (
               <Alert className="mb-6 border-amber-200 bg-amber-50 text-amber-950 [&>svg]:text-amber-800">

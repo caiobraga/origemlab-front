@@ -73,10 +73,11 @@ export async function requestPasswordResetEmail(
 }
 
 /**
- * Supabase às vezes “cria” um user fantasma sem identities quando o email já existe
- * (proteção anti-enumeração) e não reenvia o email de confirmação.
+ * Cadastro com email de conta JÁ CONFIRMADA: o Supabase devolve um user fantasma sem
+ * identities (proteção anti-enumeração) e não envia email nenhum — nem o /resend envia.
+ * (Conta existente ainda não confirmada recebe a confirmação de novo e volta com identities.)
  */
-export function isLikelyExistingUnconfirmedSignup(user: {
+export function isExistingConfirmedSignup(user: {
   identities?: unknown[] | null;
   email_confirmed_at?: string | null;
   confirmed_at?: string | null;
