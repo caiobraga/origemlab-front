@@ -39,6 +39,8 @@ export default function ProjetoDetalhe() {
   const [publico, setPublico] = useState<ProjetoPublicoAlvo>("ambos");
   const [conteudo, setConteudo] = useState<ProjetoConteudo>(normalizeProjetoConteudo(null));
   const [keywords, setKeywords] = useState("");
+  /** Texto cru do campo em inglês (o split a cada tecla engolia espaços e vírgulas). */
+  const [keywordsEn, setKeywordsEn] = useState("");
   const [abrangencia, setAbrangencia] = useState<string[]>([]);
   /** Só envia `abrangencia_ufs` quando o usuário mexeu na região. */
   const abrangenciaDirtyRef = useRef(false);
@@ -92,6 +94,7 @@ export default function ProjetoDetalhe() {
         const c = normalizeProjetoConteudo(row.conteudo);
         setConteudo(c);
         setKeywords((c.palavras_chave || []).join(", "));
+        setKeywordsEn((c.palavras_chave_ingles || []).join(", "));
         setAbrangencia(row.abrangencia_ufs || []);
         abrangenciaDirtyRef.current = false;
         dirtyRef.current = false;
@@ -392,16 +395,17 @@ export default function ProjetoDetalhe() {
                   <Label htmlFor="keywords-en">Palavras-chave em inglês (vírgula)</Label>
                   <Input
                     id="keywords-en"
-                    value={(conteudo.palavras_chave_ingles || []).join(", ")}
-                    onChange={(e) =>
+                    value={keywordsEn}
+                    onChange={(e) => {
+                      setKeywordsEn(e.target.value);
                       patchConteudo(
                         "palavras_chave_ingles",
                         e.target.value
                           .split(/[,;]/)
                           .map((s) => s.trim())
                           .filter(Boolean),
-                      )
-                    }
+                      );
+                    }}
                     placeholder="Water Resources; Climate Change Impacts"
                   />
                 </div>

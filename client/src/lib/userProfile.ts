@@ -195,15 +195,18 @@ export async function saveUserProfile(
 ): Promise<void> {
   // Backend owns persistence now (cookie session). Ignore userId from client.
   const body: Record<string, unknown> = {
-    cpf: profile.cpf ? profile.cpf.replace(/\D/g, "") : null,
     cnpj: profile.cnpj ? profile.cnpj.replace(/\D/g, "") : null,
-    lattes_id: profile.lattesId ? profile.lattesId.replace(/\D/g, "") : null,
     user_type: profile.userType,
     has_cnpj: profile.hasCnpj || false,
     phone: profile.phone ? profile.phone.replace(/\D/g, "").slice(0, 20) : null,
     area: profile.area ?? null,
     sexo: profile.sexo ?? null,
   };
+
+  // CPF e Lattes só quando informados: o formulário de perfil não tem Lattes (o upload do
+  // currículo grava) e mandar null apagava o valor salvo.
+  if (profile.cpf) body.cpf = profile.cpf.replace(/\D/g, "");
+  if (profile.lattesId) body.lattes_id = profile.lattesId.replace(/\D/g, "");
 
   // Coluna NOT NULL: nunca enviar null (apaga o valor no upsert).
   if (typeof profile.dataCollectionConsent === "boolean") {
@@ -344,8 +347,13 @@ export async function getUserProfile(user: SessionUser | null): Promise<UserProf
 async function fetchUserProfileUncached(user: SessionUser): Promise<UserProfile | null> {
   try {
     const out = await apiFetch<{ row: any; entitlements?: EntitlementsPayload }>("/api/profile", { method: "GET" });
-    const profile = out.row;
+    let profile = out.row;
     if (!profile) return getProfileFromSupabase(user.id);
+    if (!profile.user_id && !profile.user_type) {
+      // Sem linha em profiles (ex.: confirmou o e-mail em outro navegador): o tipo escolhido
+      // no cadastro só existe no user_metadata. Sem isso o consultor virava pesquisador.
+      profile = { ...profile, user_type: user.user_metadata?.userType || "pesquisador" };
+    }
     const mapped = mapProfileRow(profile, out.entitlements);
     const { data: authData } = await supabase.auth.getUser();
     const merged = mergeSubscriptionFromAuthMetadata(mapped, authData.user);

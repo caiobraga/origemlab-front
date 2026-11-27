@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -14,6 +15,8 @@ type UserProfileContextValue = {
   profile: UserProfile | null;
   loading: boolean;
   refetch: () => Promise<void>;
+  /** Aplica no estado local um patch já gravado no banco (sem esperar a releitura). */
+  applyLocalPatch: (patch: Partial<UserProfile>) => void;
 };
 
 const UserProfileContext = createContext<UserProfileContextValue | null>(null);
@@ -27,7 +30,13 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Só a leitura mais recente vale: uma leitura antiga (iniciada antes de um save) que
+  // chegasse depois sobrescrevia o perfil novo — ex.: onboarding_completed voltava a false
+  // logo após "Pular e ir ao painel" e o painel devolvia a pessoa ao onboarding.
+  const seqRef = useRef(0);
+
   const fetchProfile = useCallback(async () => {
+    const seq = ++seqRef.current;
     if (!user) {
       setProfile(null);
       setLoading(false);
@@ -36,12 +45,12 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       const userProfile = await getUserProfile(user);
-      setProfile(userProfile);
+      if (seq === seqRef.current) setProfile(userProfile);
     } catch (error) {
       console.error("Erro ao carregar perfil:", error);
-      setProfile(null);
+      if (seq === seqRef.current) setProfile(null);
     } finally {
-      setLoading(false);
+      if (seq === seqRef.current) setLoading(false);
     }
   }, [user?.id]);
 
@@ -61,9 +70,15 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     await fetchProfile();
   }, [fetchProfile]);
 
+  const applyLocalPatch = useCallback((patch: Partial<UserProfile>) => {
+    seqRef.current += 1; // descarta leituras em andamento (trariam o valor antigo)
+    setProfile((prev) => (prev ? { ...prev, ...patch } : prev));
+    setLoading(false);
+  }, []);
+
   const value = useMemo(
-    () => ({ profile, loading, refetch }),
-    [profile, loading, refetch],
+    () => ({ profile, loading, refetch, applyLocalPatch }),
+    [profile, loading, refetch, applyLocalPatch],
   );
 
   return (
@@ -82,6 +97,7 @@ export function useUserProfile(): UserProfileContextValue {
       profile: null,
       loading: false,
       refetch: async () => {},
+      applyLocalPatch: () => {},
     };
   }
   return ctx;

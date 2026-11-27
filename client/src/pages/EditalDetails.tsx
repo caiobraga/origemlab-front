@@ -530,6 +530,14 @@ export default function EditalDetails() {
       });
       const n = fieldsAdapted?.length ?? 0;
       const failed = fieldsFailed?.length ?? 0;
+      if (n === 0 && failed > 0) {
+        toast.error(
+          "A IA não conseguiu adaptar o texto agora. A proposta foi aberta com o texto do projeto; tente gerar de novo mais tarde.",
+          { id: toastId },
+        );
+        setLocation(`/propostas/${proposta.id}`);
+        return;
+      }
       toast.success(
         failed > 0
           ? `Proposta pronta: ${n} seções adaptadas do projeto (${failed} mantiveram rascunho). Revise no editor.`

@@ -26,7 +26,7 @@ interface PropostaDisplay extends Proposta {
 }
 
 export default function MinhasPropostas() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { profile } = useUserProfile();
   const { activeEmpresaId, isConsultor, setActiveEmpresa } = useActiveEmpresa();
   const { canUsePropostas } = useSubscriptionEntitlements();
@@ -84,10 +84,18 @@ export default function MinhasPropostas() {
     }
   };
 
+  useEffect(() => {
+    if (!authLoading && !user) {
+      setLocation(`/login?redirect=${encodeURIComponent("/minhas-propostas")}`);
+    }
+  }, [authLoading, user, setLocation]);
+
   // Carregar propostas do banco
   useEffect(() => {
     async function loadPropostas() {
       if (!user) {
+        // Logout com a página aberta: não deixar as propostas da conta anterior na tela.
+        setPropostas([]);
         setLoading(false);
         return;
       }

@@ -21,9 +21,8 @@ export type ChatReply = { content: string; fontes?: ChatFonte[] };
 export const PROMPT_LEITURA_DINAMICA =
   "Favor indicar os principais pontos do edital: cronograma, valor por projeto, áreas de interesse, público alvo, possibilidades de uso dos recursos (custeio, capital, uso de fundação de apoio), pontuação exigida para seleção, e demais pontos que julgar necessário para uma leitura dinâmica do edital";
 
-const CHAT_ENDPOINT =
-  import.meta.env.VITE_CHAT_ENDPOINT ||
-  "https://n8n.srv652789.hstgr.cloud/webhook/basic";
+// Sem fallback para webhook externo: sem configuração, o chat usa a API (/api relativo).
+const CHAT_ENDPOINT = String(import.meta.env.VITE_CHAT_ENDPOINT || "").trim();
 
 const API_BASE = String(import.meta.env.VITE_API_BASE_URL || "").trim();
 const USE_WEBHOOK = import.meta.env.VITE_CHAT_USE_WEBHOOK === "true";
@@ -31,7 +30,8 @@ const CHAT_TIMEOUT_MS = 130_000;
 const MAX_HISTORY = 10;
 
 function useBackendChat() {
-  return Boolean(API_BASE) && !USE_WEBHOOK;
+  // Base vazia = mesmo domínio (/api relativo), como no apiFetch; só usa webhook se pedido.
+  return !USE_WEBHOOK || !CHAT_ENDPOINT;
 }
 
 function isProbablyOllamaEndpoint(url: string) {

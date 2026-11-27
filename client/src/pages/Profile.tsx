@@ -31,6 +31,7 @@ import {
   Target,
 } from "lucide-react";
 import { toast } from "sonner";
+import { isOpenAccessMode } from "@/lib/subscriptionEntitlements";
 import { createBillingPortalSession, createCheckoutSession, syncSubscriptionFromStripe } from "@/lib/stripeBilling";
 import { cnpqAreasToLabels, formatCnpqAreaAtuacao, type CnpqAreaAtuacao } from "@/lib/cnpqAreasConhecimento";
 
@@ -377,6 +378,22 @@ export default function Profile() {
           </CardContent>
         </Card>
 
+        {isOpenAccessMode() && !(profile?.stripeCustomerId || profile?.subscriptionStatus) ? (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CreditCard className="w-5 h-5" />
+                Assinatura
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {/* Acesso aberto: não oferecer checkout do Stripe (a cobrança está pausada). */}
+              <p className="text-sm text-gray-700">
+                Durante o período de testes, todos os recursos estão liberados sem custo.
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -627,6 +644,7 @@ export default function Profile() {
             </div>
           </CardContent>
         </Card>
+        )}
 
         {/* Programa de Referência */}
         <Card className="mb-6 institutional-surface">

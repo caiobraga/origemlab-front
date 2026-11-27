@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Cookie } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -7,6 +7,23 @@ import { getCookieConsent, setCookieConsent } from "@/lib/cookies";
 export default function CookieBanner() {
   const [showBanner, setShowBanner] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // Banner não-modal: a página continua clicável. Reserva espaço no fim da página para o
+  // banner não cobrir o conteúdo do rodapé (ex.: "Pular e ir ao painel" no celular).
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!showBanner || !el || typeof ResizeObserver === "undefined") return;
+    const prev = document.body.style.paddingBottom;
+    const ro = new ResizeObserver(() => {
+      document.body.style.paddingBottom = `${el.offsetHeight}px`;
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.body.style.paddingBottom = prev;
+    };
+  }, [showBanner]);
 
   const handleAccept = useCallback(() => {
     setCookieConsent("accepted");
@@ -51,21 +68,12 @@ export default function CookieBanner() {
 
   return (
     <>
-      {/* Backdrop escuro para melhor visibilidade */}
-      <div
-        className={cn(
-          "fixed inset-0 bg-black/20 dark:bg-black/40 z-40 transition-opacity duration-300",
-          isVisible ? "opacity-100" : "opacity-0 pointer-events-none"
-        )}
-        aria-hidden="true"
-      />
-      
       {/* Banner de cookies */}
       <div
         role="dialog"
         aria-label="Banner de consentimento de cookies"
         aria-live="polite"
-        aria-modal="true"
+        ref={bannerRef}
         className={cn(
           "fixed bottom-0 left-0 right-0 z-50 px-4 py-4 sm:px-6 transition-all duration-300",
           isVisible

@@ -92,11 +92,6 @@ export default function EditProfile() {
       return;
     }
 
-    if (!cpf) {
-      toast.error("CPF é obrigatório");
-      return;
-    }
-
     setLoading(true);
 
     try {
@@ -203,14 +198,13 @@ export default function EditProfile() {
 
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="space-y-2">
-                  <Label htmlFor="cpf">CPF *</Label>
+                  <Label htmlFor="cpf">CPF</Label>
                   <Input
                     id="cpf"
                     type="text"
                     placeholder="000.000.000-00"
                     value={cpf}
                     onChange={(e) => setCpf(formatCPF(e.target.value))}
-                    required
                     disabled={loading}
                     maxLength={14}
                     className="w-full"
@@ -314,8 +308,7 @@ export default function EditProfile() {
                   type="submit"
                   className="w-full bg-primary hover:bg-primary/90 text-white mt-6"
                   disabled={
-                    loading || 
-                    !cpf ||
+                    loading ||
                     (userType === "consultor" && hasCnpj === "sim" && !cnpj)
                   }
                 >

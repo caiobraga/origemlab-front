@@ -279,7 +279,10 @@ export default function Dashboard() {
   // Primeiro acesso: redirecionar para onboarding se ainda não completou (usa perfil do banco)
   useEffect(() => {
     if (authLoading || !user || profileLoading) return;
-    if (!profile?.onboardingCompleted) {
+    // Só manda ao onboarding quando o perfil carregou e diz que não concluiu. Perfil null
+    // (falha transitória ao ler) não pode virar "não concluído": isso prendia quem acabou
+    // de clicar em "Pular e ir ao painel" num vai-e-volta com o onboarding.
+    if (profile && profile.onboardingCompleted !== true) {
       setLocation("/onboarding?new=1");
     }
   }, [user, authLoading, profileLoading, profile?.onboardingCompleted, setLocation]);
@@ -365,13 +368,14 @@ export default function Dashboard() {
   const editaisCatalogoBase = editaisComPais.filter(passesCatalogoBaseFilters);
 
   // Lista consultável: catálogo base + busca, área e indicações.
+  // Busca sem acento e sem caixa: "saude" encontra "Saúde".
+  const normBusca = (v?: string | null) =>
+    (v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const buscaL = normBusca(busca.trim());
   const editaisFiltrados = editaisCatalogoBase.filter((edital) => {
-    const buscaL = busca.toLowerCase();
     const matchBusca =
-      (edital.titulo || "").toLowerCase().includes(buscaL) ||
-      (edital.orgao?.toLowerCase() || "").includes(buscaL) ||
-      (edital.area?.toLowerCase() || "").includes(buscaL) ||
-      (edital.descricao?.toLowerCase() || "").includes(buscaL);
+      !buscaL ||
+      [edital.titulo, edital.orgao, edital.area, edital.descricao].some((f) => normBusca(f).includes(buscaL));
 
     const matchArea = editalMatchesArea(edital, filtroArea);
     const matchIndicacoes = !apenasIndicacoes || indicacoesMap.has(edital.id);
@@ -478,7 +482,7 @@ export default function Dashboard() {
   const listLoading = filtroProjetoId
     ? projetoMatchLoading && editaisProjetoRaw.length === 0
     : apenasIndicacoes
-      ? indicacoesQuery.isLoading && editaisIndicadosRaw.length === 0
+      ? indicacoesQuery.isInitialLoading && editaisIndicadosRaw.length === 0
       : editaisListQuery.isLoading && editaisRaw.length === 0;
   const listError = editaisListQuery.isError;
   const indicacoesErrorMessage =

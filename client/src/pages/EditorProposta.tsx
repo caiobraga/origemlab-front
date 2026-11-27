@@ -150,8 +150,9 @@ export default function EditorProposta() {
     }
     
     saveTimeoutRef.current = setTimeout(() => {
-      if (hasUnsavedChangesRef.current && proposta && user) {
-        handleSave();
+      saveTimeoutRef.current = null;
+      if (hasUnsavedChangesRef.current) {
+        void handleSaveRef.current?.();
       }
     }, 2000);
   };
@@ -406,10 +407,11 @@ export default function EditorProposta() {
         progresso: Number(progresso), // Garantir que é um número inteiro
       });
 
-      setProposta({ ...proposta, campos_formulario: camposToSave, progresso });
+      setProposta((prev) => (prev ? { ...prev, campos_formulario: camposToSave, progresso } : prev));
       // Restaurar logo após a atualização de estado/pintura
       requestAnimationFrame(() => window.scrollTo(0, yBeforeSave));
-      hasUnsavedChangesRef.current = false;
+      // Se a pessoa digitou durante o PATCH, ainda há mudança pendente (o timer dela salva).
+      if (camposRef.current === currentCampos) hasUnsavedChangesRef.current = false;
       toast.success("Proposta salva com sucesso!");
     } catch (error: any) {
       console.error("Erro ao salvar proposta:", error);
@@ -454,7 +456,7 @@ export default function EditorProposta() {
       const yBeforeSave = latestYRef.current || window.scrollY;
       persistScroll(yBeforeSave);
       await updateProposta(proposta.id, user.id, { status: newStatus });
-      setProposta({ ...proposta, status: newStatus });
+      setProposta((prev) => (prev ? { ...prev, status: newStatus } : prev));
       requestAnimationFrame(() => window.scrollTo(0, yBeforeSave));
       const statusLabel = (statusConfig[newStatus]?.label ?? newStatus).replace(/^[^\p{L}]+/u, "");
       toast.success(`Status alterado para: ${statusLabel}`);
@@ -534,38 +536,49 @@ export default function EditorProposta() {
     };
   }, [proposta]);
 
+  // Sempre a versão atual de handleSave, para timers e listeners não dependerem da identidade
+  // dela (antes, cada setProposta recriava handleSave e o cleanup do efeito cancelava o
+  // autosave agendado: o texto digitado durante um save ou logo antes de trocar o status sumia).
+  const handleSaveRef = useRef<typeof handleSave | null>(null);
+  handleSaveRef.current = handleSave;
+
   // Auto-save quando o usuário muda de tab ou sai da página
   // IMPORTANTE: Este useEffect deve estar ANTES dos early returns para evitar erro de hooks
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      // Salvar antes de sair da página se houver mudanças não salvas
-      if (hasUnsavedChangesRef.current && proposta && user) {
-        // Usar sendBeacon para garantir que o salvamento aconteça mesmo ao sair
-        handleSave();
-      }
+      if (!hasUnsavedChangesRef.current) return;
+      // O save é assíncrono e o navegador pode fechar antes: pede confirmação e tenta salvar.
+      void handleSaveRef.current?.();
+      e.preventDefault();
+      e.returnValue = "";
     };
 
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        // Salvar quando a aba perde o foco
-        if (hasUnsavedChangesRef.current && proposta && user) {
-          handleSave();
-        }
+      if (document.hidden && hasUnsavedChangesRef.current) {
+        void handleSaveRef.current?.();
       }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     document.addEventListener("visibilitychange", handleVisibilityChange);
-
     return () => {
-      // Limpar timeout ao desmontar
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
       window.removeEventListener("beforeunload", handleBeforeUnload);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [handleSave, proposta, user]);
+  }, []);
+
+  // Ao sair da página pelo app (Voltar, links): salva o que estiver pendente.
+  useEffect(() => {
+    return () => {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+      }
+      if (hasUnsavedChangesRef.current) {
+        void handleSaveRef.current?.();
+      }
+    };
+  }, []);
 
   if (loading || entitlementsLoading) {
     return (

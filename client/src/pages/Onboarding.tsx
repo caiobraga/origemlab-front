@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import { fetchEditaisStatsForOnboarding } from "@/lib/editaisApi";
 import { formatBRLCompact } from "@/lib/editalValorStats";
 import { saveCurriculumToMetadata, setOnboardingCompleted, updateProfileFromOnboarding, type CurriculumData } from "@/lib/userProfile";
 import { createEmpresa, fetchEmpresas } from "@/lib/empresasApi";
+import { ApiError } from "@/lib/backendApi";
 import Header from "@/components/Header";
 import { Spinner } from "@/components/ui/spinner";
 import AcademicFormationForm from "@/components/AcademicFormationForm";
@@ -37,10 +39,8 @@ function formatTelefone(v: string): string {
 
 export default function Onboarding() {
   const [location, setLocation] = useLocation();
-  const { user, loading: authLoading } = useAuth();
-  const { profile, loading: profileLoading, refetch: refetchProfile } = useUserProfile();
-  const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const isNewSignup = params.get("new") === "1";
+  const { user, loading: authLoading, signOut } = useAuth();
+  const { profile, loading: profileLoading, refetch: refetchProfile, applyLocalPatch } = useUserProfile();
 
   // Quem já concluiu o onboarding não fica nesta página: vai para o dashboard
   useEffect(() => {
@@ -50,7 +50,9 @@ export default function Onboarding() {
     }
   }, [user, authLoading, profileLoading, profile?.onboardingCompleted, setLocation]);
 
-  const isOnboarding1 = Boolean(user && isNewSignup);
+  // Logado sempre vê "Complete seu perfil". O fluxo "O que você busca?" é só para visitante:
+  // nele, "Pular para o painel" não gravava nada e o painel devolvia a pessoa ao onboarding.
+  const isOnboarding1 = Boolean(user);
 
   /** Tipo de onboarding conforme perfil (pesquisador | consultor). */
   const onboardingVariant = profile?.userType === "consultor" ? "consultor" : "pesquisador";
@@ -74,11 +76,7 @@ export default function Onboarding() {
   const [areasCnpqSaved, setAreasCnpqSaved] = useState(false);
   const [editingAreasCnpq, setEditingAreasCnpq] = useState(false);
 
-  useEffect(() => {
-    if (isNewSignup && user) {
-      toast.success("Conta criada! Complete seu perfil para melhores recomendações.");
-    }
-  }, [isNewSignup, user]);
+  const [skipping, setSkipping] = useState(false);
 
   const persistOnboardingAndGoToDashboard = async (opts?: { userType?: string; markCompleted?: boolean }) => {
     if (!user) {
@@ -86,17 +84,19 @@ export default function Onboarding() {
       toast.success("Crie sua conta para explorar seus editais!");
       return;
     }
+    const cnpjInformado = data.cnpj.replace(/\D/g, "");
     try {
       await updateProfileFromOnboarding(user.id, {
         phone: data.telefone.trim() || undefined,
         area: data.area || undefined,
-        cnpj: data.cnpj.trim() ? data.cnpj : undefined,
-        hasCnpj: data.cnpj.replace(/\D/g, "").length === 14,
+        // Só mexe no CNPJ se a pessoa digitou um aqui (não apaga o informado no cadastro).
+        cnpj: cnpjInformado ? data.cnpj : undefined,
+        // Sem linha em profiles o tipo vem do cadastro (user_metadata): grava para não virar pesquisador.
         userType: opts?.userType
           ? (opts.userType === "consultor" || opts.userType === "pessoa-empresa" || opts.userType === "ambos"
               ? "consultor"
               : "pesquisador")
-          : undefined,
+          : profile?.userType,
         markOnboardingCompleted: opts?.markCompleted !== false,
       });
 
@@ -123,9 +123,32 @@ export default function Onboarding() {
         throw firstError;
       }
     }
-    await refetchProfile();
+    // Já gravado: atualiza o perfil local e navega na hora; a releitura roda em segundo plano
+    // (se ela demorasse ou falhasse, o botão ficava parado e o painel devolvia ao onboarding).
+    // flushSync: o wouter renderiza a rota nova de forma síncrona; sem isso o painel via o
+    // perfil antigo (onboarding_completed=false) e voltava para cá.
+    flushSync(() => applyLocalPatch({ onboardingCompleted: true }));
     setLocation("/dashboard");
     toast.success("Bem-vindo ao Origem.Lab!");
+    void refetchProfile();
+  };
+
+  const handlePular = async () => {
+    if (skipping) return;
+    setSkipping(true);
+    try {
+      await persistOnboardingAndGoToDashboard({ markCompleted: true });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        toast.error("Sua sessão expirou. Entre novamente.");
+        await signOut().catch(() => {});
+        setLocation("/login");
+        return;
+      }
+      toast.error(err instanceof Error && err.message ? err.message : "Não foi possível salvar. Tente novamente.");
+    } finally {
+      setSkipping(false);
+    }
   };
 
   const handleSalvarPerfil = async () => {
@@ -133,8 +156,8 @@ export default function Onboarding() {
     setLoading(true);
     try {
       await persistOnboardingAndGoToDashboard({ markCompleted: true });
-    } catch {
-      toast.error("Erro ao salvar. Tente novamente.");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Erro ao salvar. Tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -445,10 +468,12 @@ export default function Onboarding() {
             <p className="text-center mt-6">
               <button
                 type="button"
-                onClick={() => void persistOnboardingAndGoToDashboard({ markCompleted: true })}
-                className="text-sm text-gray-500 hover:text-gray-700 underline"
+                onClick={() => void handlePular()}
+                disabled={skipping || loading}
+                aria-busy={skipping}
+                className="text-sm text-gray-500 hover:text-gray-700 underline disabled:opacity-60 disabled:cursor-wait"
               >
-                Pular e ir ao painel
+                {skipping ? "Indo para o painel…" : "Pular e ir ao painel"}
               </button>
             </p>
           </div>
@@ -571,7 +596,7 @@ export default function Onboarding() {
 
           {stepConhecer !== "result" && (
             <p className="text-center mt-6">
-              <button type="button" onClick={() => setLocation(user ? "/dashboard" : "/cadastro")} className="text-sm text-gray-500 hover:text-gray-700 underline">
+              <button type="button" onClick={() => setLocation(user ? "/dashboard" : "/login")} className="text-sm text-gray-500 hover:text-gray-700 underline">
                 {user ? "Pular para o painel" : "Já tenho conta"}
               </button>
             </p>
