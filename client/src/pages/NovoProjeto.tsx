@@ -81,9 +81,19 @@ export default function NovoProjeto() {
 
   const isConsultor = profile?.userType === "consultor";
 
+  // Veio do "Gerar proposta" de um edital: volta para o edital com o projeto já escolhido.
+  const editalRetorno = (() => {
+    const v = new URLSearchParams(window.location.search).get("edital")?.trim() || "";
+    return /^[\w-]{1,80}$/.test(v) ? v : "";
+  })();
+  const destinoAposCriar = (projetoId: string) =>
+    editalRetorno
+      ? `/edital/${encodeURIComponent(editalRetorno)}?projeto=${encodeURIComponent(projetoId)}`
+      : `/projetos/${projetoId}`;
+
   useEffect(() => {
     if (authLoading || profileLoading) return;
-    if (!user) setLocation("/login?redirect=/projetos/novo");
+    if (!user) setLocation(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }, [user, authLoading, profileLoading, setLocation]);
 
   useEffect(() => {
@@ -158,7 +168,7 @@ export default function NovoProjeto() {
         ),
       });
       toast.success(`${extraido.campos_preenchidos} campos preenchidos — revise o texto`);
-      setLocation(`/projetos/${row.id}`);
+      setLocation(destinoAposCriar(row.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao extrair o projeto");
     } finally {
@@ -197,7 +207,7 @@ export default function NovoProjeto() {
         ),
       });
       toast.success("Rascunho criado — revise os campos antes de usar");
-      setLocation(`/projetos/${row.id}`);
+      setLocation(destinoAposCriar(row.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao gerar o rascunho");
     } finally {
@@ -223,7 +233,7 @@ export default function NovoProjeto() {
         area,
       });
       toast.success("Projeto criado — complete o texto escrito");
-      setLocation(`/projetos/${row.id}`);
+      setLocation(destinoAposCriar(row.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao criar projeto");
     } finally {

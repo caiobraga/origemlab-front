@@ -25,8 +25,16 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { useActiveEmpresa } from "@/contexts/ActiveEmpresaProvider";
 import { useSubscriptionEntitlements } from "@/hooks/useSubscriptionEntitlements";
-import { gerarPropostaComIA, fetchPropostaByEdital, updateProposta } from "@/lib/propostasApi";
-import { fetchProjeto, gerarPropostaAdaptadaFromProjeto, type Projeto } from "@/lib/projetosApi";
+import { fetchPropostaByEdital, updateProposta } from "@/lib/propostasApi";
+import { fetchProjeto, fetchProjetos, gerarPropostaAdaptadaFromProjeto, type Projeto } from "@/lib/projetosApi";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useLocation } from "wouter";
 import { usePageScrollRestoration } from "@/hooks/usePageScrollRestoration";
 import {
@@ -72,6 +80,10 @@ export default function EditalDetails() {
   const [loadingPdfs, setLoadingPdfs] = useState(true);
   const [linkCopiado, setLinkCopiado] = useState(false);
   const [gerandoProposta, setGerandoProposta] = useState(false);
+  // Seletor de projeto: sem projeto de origem, a proposta é escrita a partir de um projeto escolhido.
+  const [seletorProjetoAberto, setSeletorProjetoAberto] = useState(false);
+  const [projetosUsuario, setProjetosUsuario] = useState<Projeto[] | null>(null);
+  const [projetosErro, setProjetosErro] = useState(false);
   // Projeto de onde o usuário veio (/edital/:id?projeto=<id>): a proposta é escrita a partir dele.
   const searchString = useSearch();
   const projetoOrigemId = new URLSearchParams(searchString).get("projeto")?.trim() || "";
@@ -579,26 +591,26 @@ export default function EditalDetails() {
       return;
     }
 
-    try {
-      setGerandoProposta(true);
-      toast.loading("Criando proposta com base no seu perfil...", { id: "gerar-proposta" });
+    abrirSeletorProjeto();
+  };
 
-      const proposta = await gerarPropostaComIA(editalId, user.id, user, profile, {
-        empresaId: isConsultor ? activeEmpresaId : null,
+  const abrirSeletorProjeto = () => {
+    setSeletorProjetoAberto(true);
+    setProjetosUsuario(null);
+    setProjetosErro(false);
+    const empresaScope = isConsultor ? activeEmpresaId || undefined : undefined;
+    fetchProjetos(empresaScope)
+      .then((rows) => setProjetosUsuario(rows.filter((p) => p.status !== "arquivado")))
+      .catch(() => {
+        setProjetosErro(true);
+        setProjetosUsuario([]);
       });
+  };
 
-      toast.success("Proposta criada com sucesso!", { id: "gerar-proposta" });
-      setLocation(`/propostas/${proposta.id}`);
-    } catch (error) {
-      console.error("Erro ao criar proposta:", error);
-      const msg = error instanceof Error ? error.message : "Erro ao criar proposta";
-      if (msg.includes("plano Pro") || msg.includes("subscription_required") || msg.includes("Assine")) {
-        setLocation("/planos");
-      }
-      toast.error(msg, { id: "gerar-proposta" });
-    } finally {
-      setGerandoProposta(false);
-    }
+  const escolherProjeto = (projeto: Projeto) => {
+    setSeletorProjetoAberto(false);
+    setProjetoOrigem(projeto);
+    void gerarPropostaDoProjeto(projeto);
   };
 
   if (!authLoading && !user) {
@@ -1238,13 +1250,7 @@ export default function EditalDetails() {
                         .
                       </>
                     ) : (
-                      <>
-                        A IA vai usar o seu{" "}
-                        <Link href="/perfil" className="font-medium text-primary underline underline-offset-2">
-                          perfil
-                        </Link>{" "}
-                        (instituição, titulação, áreas e currículo) como base.
-                      </>
+                      <>Você escolhe um dos seus projetos e a IA o adapta a este edital.</>
                     )}
                   </p>
                 )}
@@ -1285,6 +1291,59 @@ export default function EditalDetails() {
           </div>
         </div>
       </div>
+
+      <Dialog open={seletorProjetoAberto} onOpenChange={setSeletorProjetoAberto}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Gerar proposta a partir de qual projeto?</DialogTitle>
+            <DialogDescription>
+              A IA reescreve as seções do projeto escolhido seguindo as regras deste edital.
+            </DialogDescription>
+          </DialogHeader>
+          {projetosUsuario === null ? (
+            <div className="flex items-center justify-center py-8 text-sm text-gray-600">
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              Carregando seus projetos…
+            </div>
+          ) : projetosErro ? (
+            <div className="py-4 text-sm text-gray-700">
+              Não foi possível carregar seus projetos.{" "}
+              <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={abrirSeletorProjeto}>
+                Tentar de novo
+              </button>
+            </div>
+          ) : projetosUsuario.length === 0 ? (
+            <p className="py-4 text-sm text-gray-700">
+              Você ainda não tem projetos. Crie um (a partir de um PDF, de uma descrição ou à mão): ao salvar, você volta para este edital com o projeto já escolhido.
+            </p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto divide-y divide-[color:var(--institutional-line)] border border-[color:var(--institutional-line)] rounded-md">
+              {projetosUsuario.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className="w-full text-left px-4 py-3 hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none"
+                    onClick={() => escolherProjeto(p)}
+                  >
+                    <span className="block font-medium text-gray-900 break-words">{p.titulo}</span>
+                    <span className="block text-xs text-gray-600 mt-0.5">
+                      {[p.area, p.status === "rascunho" ? "Rascunho" : null].filter(Boolean).join(" · ") || "Projeto"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter className="sm:justify-between gap-2">
+            <Button variant="ghost" onClick={() => setSeletorProjetoAberto(false)}>
+              Cancelar
+            </Button>
+            <Link href={`/projetos/novo?edital=${encodeURIComponent(editalId)}`}>
+              <Button variant="outline">Criar novo projeto</Button>
+            </Link>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
