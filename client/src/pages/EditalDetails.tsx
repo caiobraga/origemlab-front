@@ -26,7 +26,13 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import { useActiveEmpresa } from "@/contexts/ActiveEmpresaProvider";
 import { useSubscriptionEntitlements } from "@/hooks/useSubscriptionEntitlements";
 import { fetchPropostaByEdital, updateProposta } from "@/lib/propostasApi";
-import { fetchProjeto, fetchProjetos, gerarPropostaAdaptadaFromProjeto, type Projeto } from "@/lib/projetosApi";
+import {
+  fetchProjeto,
+  fetchProjetos,
+  gerarPropostaAdaptadaFromProjeto,
+  gerarPropostaDoPerfil,
+  type Projeto,
+} from "@/lib/projetosApi";
 import {
   Dialog,
   DialogContent,
@@ -591,7 +597,57 @@ export default function EditalDetails() {
       return;
     }
 
-    abrirSeletorProjeto();
+    await gerarPropostaDoZero();
+  };
+
+  /** Sem projeto: a IA concebe e escreve a proposta com o perfil, o edital e referências da internet. */
+  const gerarPropostaDoZero = async () => {
+    if (!user) return;
+    const toastId = "gerar-proposta";
+    setGerandoProposta(true);
+    try {
+      toast.loading("Lendo o edital e o seu perfil…", { id: toastId });
+      const { proposta, created, adapted, fieldsAdapted, fieldsFailed, message } = await gerarPropostaDoPerfil({
+        editalId,
+        empresaId: isConsultor ? activeEmpresaId : null,
+        onProgress: (p) => {
+          if (p.total > 0) {
+            toast.loading(
+              p.current <= 1 ? `${p.field}…` : `Escrevendo a proposta: ${p.current} de ${p.total} (${p.field})`,
+              { id: toastId },
+            );
+          }
+        },
+      });
+      if (!created && !adapted) {
+        toast.message(message || "Você já tem uma proposta para este edital — abrindo para revisar.", { id: toastId });
+        setLocation(`/propostas/${proposta.id}`);
+        return;
+      }
+      const n = fieldsAdapted?.length ?? 0;
+      const failed = fieldsFailed?.length ?? 0;
+      if (n === 0) {
+        toast.error("A IA não conseguiu escrever as seções agora. Tente gerar de novo em alguns minutos.", { id: toastId });
+        setLocation(`/propostas/${proposta.id}`);
+        return;
+      }
+      toast.success(
+        failed > 0
+          ? `Proposta escrita: ${n} seções preenchidas (${failed} ficaram em branco). Revise no editor.`
+          : `Proposta escrita com ${n} seções preenchidas. Revise e complete os marcadores [inserir …].`,
+        { id: toastId },
+      );
+      setLocation(`/propostas/${proposta.id}`);
+    } catch (error) {
+      console.error("Erro ao gerar proposta do perfil:", error);
+      const msg = error instanceof Error ? error.message : "Erro ao gerar proposta";
+      if (msg.includes("plano Pro") || msg.includes("subscription_required") || msg.includes("Assine")) {
+        setLocation("/planos");
+      }
+      toast.error(msg, { id: toastId });
+    } finally {
+      setGerandoProposta(false);
+    }
   };
 
   const abrirSeletorProjeto = () => {
@@ -1250,7 +1306,21 @@ export default function EditalDetails() {
                         .
                       </>
                     ) : (
-                      <>Você escolhe um dos seus projetos e a IA o adapta a este edital.</>
+                      <>
+                        A IA escreve a proposta do zero com o seu{" "}
+                        <Link href="/perfil" className="font-medium text-primary underline underline-offset-2">
+                          perfil
+                        </Link>
+                        , o texto do edital e referências da internet.{" "}
+                        <button
+                          type="button"
+                          className="font-medium text-primary underline underline-offset-2 disabled:opacity-50"
+                          onClick={abrirSeletorProjeto}
+                          disabled={gerandoProposta}
+                        >
+                          Usar um dos meus projetos
+                        </button>
+                      </>
                     )}
                   </p>
                 )}
@@ -1314,7 +1384,7 @@ export default function EditalDetails() {
             </div>
           ) : projetosUsuario.length === 0 ? (
             <p className="py-4 text-sm text-gray-700">
-              Você ainda não tem projetos. Crie um (a partir de um PDF, de uma descrição ou à mão): ao salvar, você volta para este edital com o projeto já escolhido.
+              Você ainda não tem projetos. Crie um (a partir de um PDF, de uma descrição ou à mão): ao salvar, você volta para este edital com o projeto já escolhido. Ou feche esta janela e use “Gerar proposta com IA” para a IA escrever do zero.
             </p>
           ) : (
             <ul className="max-h-80 overflow-y-auto divide-y divide-[color:var(--institutional-line)] border border-[color:var(--institutional-line)] rounded-md">

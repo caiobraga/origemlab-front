@@ -302,6 +302,56 @@ export async function gerarPropostaAdaptadaFromProjeto(input: {
   };
 }
 
+/**
+ * Proposta do zero: a IA usa o perfil, o edital, os projetos já cadastrados e referências da
+ * internet para conceber o projeto e escrever todas as seções. Progresso via onProgress.
+ */
+export async function gerarPropostaDoPerfil(input: {
+  editalId: string;
+  empresaId?: string | null;
+  force?: boolean;
+  onProgress?: (p: { current: number; total: number; field: string }) => void;
+}): Promise<{
+  proposta: Proposta;
+  created: boolean;
+  adapted: boolean;
+  fieldsAdapted?: string[];
+  fieldsFailed?: Array<{ field: string; error: string }>;
+  message?: string;
+}> {
+  let done: any = null;
+  for await (const evt of apiFetchNdjson("/api/propostas/gerar-do-perfil", {
+    method: "POST",
+    body: JSON.stringify({
+      edital_id: input.editalId,
+      empresa_id: input.empresaId || undefined,
+      force: Boolean(input.force),
+      stream: true,
+    }),
+  })) {
+    const type = String(evt.type || "");
+    if (type === "progress" || type === "start") {
+      input.onProgress?.({
+        current: Number(evt.current) || 0,
+        total: Number(evt.total) || 0,
+        field: String(evt.field || "Preparando…"),
+      });
+      continue;
+    }
+    if (type === "error") throw new Error(String(evt.error || "Erro ao gerar proposta"));
+    if (type === "done" || (!type && evt.row)) done = evt;
+  }
+  if (!done?.row) throw new Error("Falha ao gerar a proposta");
+  return {
+    proposta: done.row,
+    created: Boolean(done.created),
+    adapted: Boolean(done.adapted),
+    fieldsAdapted: done.fields_adapted,
+    fieldsFailed: done.fields_failed,
+    message: done.message,
+  };
+}
+
 function asRecord(v: unknown): Record<string, any> {
   return v && typeof v === "object" ? (v as Record<string, any>) : {};
 }
