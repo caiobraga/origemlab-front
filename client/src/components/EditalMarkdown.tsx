@@ -1,5 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Link } from "wouter";
 
 export type FonteEdital = { id: number; nome: string; paginas: number | null };
 
@@ -68,6 +69,14 @@ export default function EditalMarkdown({
                 >
                   {label}
                 </span>
+              );
+            }
+            // Links internos (ex.: /edital/<id> sugerido pelo assistente) navegam na mesma aba.
+            if (href?.startsWith("/") && !href.startsWith("//")) {
+              return (
+                <Link href={href} className="text-primary underline font-medium hover:text-primary/80">
+                  {label}
+                </Link>
               );
             }
             return (

@@ -38,6 +38,7 @@ import TermosDeUso from "./pages/TermosDeUso";
 import Cookies from "./pages/Cookies";
 import Planos from "./pages/Planos";
 import AdminDashboard from "./pages/AdminDashboard";
+import Assistente from "./pages/Assistente";
 import CookieBanner from "./components/CookieBanner";
 import RouteScrollRestoration from "./components/RouteScrollRestoration";
 import { useEffect } from "react";
@@ -62,6 +63,8 @@ function Router() {
       <Route path={"/cadastro"} component={SignUp} />
       <Route path={"/onboarding"} component={Onboarding} />
       <Route path={"/dashboard"} component={Dashboard} />
+      <Route path={"/assistente"} component={Assistente} />
+      <Route path={"/assistente/:id"} component={Assistente} />
       <Route path={"/perfil"} component={Profile} />
       <Route path={"/perfil/editar"} component={EditProfile} />
       <Route path={"/demo"} component={Demo} />
