@@ -1,7 +1,7 @@
 import { useState } from "react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { Menu, LogIn, LogOut, FileText, User, LayoutDashboard, ChevronDown, Sparkles, Share2, Bot } from "lucide-react";
+import { Menu, LogIn, LogOut, FileText, User, LayoutDashboard, ChevronDown, Sparkles, Share2 } from "lucide-react";
 import { APP_TITLE } from "@/const";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -42,7 +42,6 @@ export default function Header() {
       location === "/minhas-propostas" ||
       location === "/minhas-empresas" ||
       location === "/meus-projetos" ||
-      location.startsWith("/assistente") ||
       location === "/planos" ||
       location === "/perfil" ||
       location.startsWith("/perfil/") ||
@@ -149,18 +148,6 @@ export default function Header() {
                 aria-current={isActive("/dashboard") ? "page" : undefined}
               >
                 Painel
-              </Link>
-              <Link
-                href="/assistente"
-                className={cn(
-                  "flex items-center border-b-2 px-0 text-sm font-medium transition-colors",
-                  location.startsWith("/assistente")
-                    ? "border-primary text-primary"
-                    : "border-transparent text-gray-700 hover:border-primary/50 hover:text-primary"
-                )}
-                aria-current={location.startsWith("/assistente") ? "page" : undefined}
-              >
-                Assistente
               </Link>
               <Link
                 href="/meus-projetos"
@@ -400,15 +387,6 @@ export default function Header() {
                           >
                             <LayoutDashboard className="w-4 h-4 mr-2" />
                             Painel
-                          </Button>
-                        </Link>
-                        <Link href="/assistente">
-                          <Button
-                            variant={location.startsWith("/assistente") ? "secondary" : "ghost"}
-                            className="w-full justify-start"
-                          >
-                            <Bot className="w-4 h-4 mr-2" />
-                            Assistente IA
                           </Button>
                         </Link>
                         <Link href="/meus-projetos">

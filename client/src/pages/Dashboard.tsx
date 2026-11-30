@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { 
   Search, Filter, Calendar, DollarSign, GraduationCap, Target, AlertCircle,
-  Sparkles, Loader2, Share2, ChevronLeft, ChevronRight
+  Sparkles, Loader2, Share2, ChevronLeft, ChevronRight,
+  Bot, LayoutList,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ import { camposFaltando } from "@/lib/perfilElegibilidade";
 import { useActiveEmpresa } from "@/contexts/ActiveEmpresaProvider";
 import { UserProfile } from "@/lib/userProfile";
 import Header from "@/components/Header";
+import AssistenteWorkspace from "@/components/assistente/AssistenteWorkspace";
 import {
   DatabaseEdital,
   formatPrazo,
@@ -125,6 +127,18 @@ export default function Dashboard() {
 
   const profileReady = !profileLoading && !!profile;
   const consultorSemEmpresa = profileReady && isConsultor && !activeEmpresaId;
+
+  // Guias do Painel: visão normal (catálogo) ou Assistente IA (?aba=assistente&c=<conversa>).
+  const queryPainel = new URLSearchParams(searchString);
+  const aba: "normal" | "assistente" = queryPainel.get("aba") === "assistente" ? "assistente" : "normal";
+  const conversaAssistente = queryPainel.get("c")?.trim() || null;
+  const irParaAba = (destino: "normal" | "assistente", conversa?: string | null, replace = false) => {
+    const url =
+      destino === "assistente"
+        ? `/dashboard?aba=assistente${conversa ? `&c=${encodeURIComponent(conversa)}` : ""}`
+        : "/dashboard";
+    setLocation(url, { replace });
+  };
 
   // Deep-link: /dashboard?projeto=<id>
   useEffect(() => {
@@ -555,6 +569,39 @@ export default function Dashboard() {
           </div>
         </div>
 
+        <div className="mb-6 flex gap-1 border-b border-border" role="tablist" aria-label="Modo do painel">
+          {(
+            [
+              ["normal", "Visão normal", <LayoutList key="i" className="w-4 h-4" />],
+              ["assistente", "Assistente IA", <Bot key="i" className="w-4 h-4" />],
+            ] as const
+          ).map(([valor, rotulo, icone]) => (
+            <button
+              key={valor}
+              role="tab"
+              aria-selected={aba === valor}
+              onClick={() => irParaAba(valor, valor === "assistente" ? conversaAssistente : null)}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+                aba === valor
+                  ? "border-primary text-primary"
+                  : "border-transparent text-gray-600 hover:text-primary hover:border-primary/40"
+              }`}
+            >
+              {icone}
+              {rotulo}
+            </button>
+          ))}
+        </div>
+
+        {aba === "assistente" ? (
+          <div className="h-[calc(100dvh-21rem)] min-h-[520px]">
+            <AssistenteWorkspace
+              conversaId={conversaAssistente}
+              onNavegar={(id, replace) => irParaAba("assistente", id, replace)}
+            />
+          </div>
+        ) : (
+        <>
         {isConsultor && !activeEmpresaId ? (
           <div className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
             <p className="font-medium">Cadastre ou selecione uma empresa para continuar</p>
@@ -1303,6 +1350,8 @@ export default function Dashboard() {
               </div>
             )}
           </>
+        )}
+        </>
         )}
       </main>
     </div>

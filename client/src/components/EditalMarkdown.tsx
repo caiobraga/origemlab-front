@@ -6,7 +6,7 @@ export type FonteEdital = { id: number; nome: string; paginas: number | null };
 
 /** Citação no formato "[1, p. 3]" / "[1, p. 2-4; 3, p. 9]" / "[2]". */
 const CITACAO_RE =
-  /\[(\d{1,2}(?:,\s*p(?:ág|ag)?\.?\s*\d+(?:\s*[-–]\s*\d+)?)?(?:;\s*\d{1,2}(?:,\s*p(?:ág|ag)?\.?\s*\d+(?:\s*[-–]\s*\d+)?)?)*)\](?!\()/g;
+  /\[(\d{1,2}(?:,\s*p(?:ág|ag)?\.?\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)?(?:;\s*\d{1,2}(?:,\s*p(?:ág|ag)?\.?\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)?)*)\](?!\()/g;
 
 /** Transforma as citações em links "#cite:…" para renderizá-las como selos (sem tocar em links reais). */
 export function marcarCitacoes(md: string): string {
